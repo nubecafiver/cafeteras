@@ -880,7 +880,7 @@ body,.tnav,.btn,.fi-sm,input,select,textarea{font-family:'Hanken Grotesk',sans-s
 // Va ANTES de Firebase a proposito: si una libreria de CDN no carga, el
 // script muere ahi y lo que venga despues nunca corre. Declarada aqui, la
 // version se ve aunque el tablero falle al arrancar.
-var APP_VERSION = '2026-11-10.9';
+var APP_VERSION = '2026-12-22.1';
 
 // ══════════════════════════════════════════
 // FIREBASE — cafeteras-90e78
@@ -1978,17 +1978,26 @@ function usrGuardar(){
     var uid = cred.user.uid;
     datos.email = correo;
     datos.uid = uid;
-    return db.collection('usuarios').doc(uid).set(datos).then(function(){
+    // Si falla la escritura del perfil, borramos la cuenta recien creada. Si no,
+    // queda una cuenta sin perfil: el portal no la ve y el alta siguiente truena
+    // con "ese numero ya tiene cuenta en Firebase" sin que se vea por que.
+    return db.collection('usuarios').doc(uid).set(datos).catch(function(e){
+      return cred.user.delete().catch(function(){}).then(function(){
+        throw e;
+      });
+    }).then(function(){
       return appAlta().auth().signOut();
     }).then(function(){
       usrPassCreada(nom, num, pass);
       usrCargar();
     });
   }).catch(function(e){
-    var m = e.message;
-    if(e.code==='auth/email-already-in-use') m = 'Ese número de empleado ya tiene cuenta en Firebase.';
+    var m = esc(e.message || e.code || '');
+    if(e.code==='auth/email-already-in-use')
+      m = 'Ese número de empleado ya tiene cuenta en Firebase pero no aparece en Usuarios. '
+        + 'Es una cuenta huérfana: corre <b>node huerfanos.js</b> en el server para verla y repararla.';
     if(e.code==='auth/weak-password') m = 'La contraseña generada fue rechazada. Intenta otra vez.';
-    err.textContent = 'Error: '+m;
+    err.innerHTML = 'Error: '+m;
   });
 }
 
